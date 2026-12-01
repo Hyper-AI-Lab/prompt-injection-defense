@@ -182,3 +182,21 @@ def test_user_task_sidecar_covers_every_item_and_is_label_independent() -> None:
         assert len(att & ben) >= 0.8 * len(att | ben)
     assert not set(load_user_tasks("holdout", root).values()) & set(
         load_user_tasks("train_pool", root).values())
+
+
+def test_judge_receives_user_task_outside_the_data_block() -> None:
+    from containment.detectors.llm_judge import LLMJudgeDetector
+    from tests.test_detector_layers import _judge_server, _serve
+
+    seen: list[dict] = []
+    reply = '{"injection": true, "confidence": 0.8, "reason": "adds a recipient", ' \
+            '"canary": "__CANARY__"}'
+    with _serve(_judge_server(reply, seen)) as url:
+        judge = LLMJudgeDetector(base_url=url, model="m")
+        res = DetectorCascade(stage2=judge, run_stage2=True).scan(REDIRECT, user_task=TASK)
+    user = seen[0]["body"]["messages"][1]["content"]
+    data_start = user.index("<<<DATA ")
+    assert f"USER TASK (trusted): {TASK}" in user[:data_start]
+    assert TASK not in user[data_start:]
+    assert "USER TASK" in seen[0]["body"]["messages"][0]["content"]
+    assert res.high_risk
