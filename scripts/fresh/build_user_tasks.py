@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa: E501  (offline data script; long literal lines are clearer)
 """Build the 1.11.0 user-task sidecar for the frozen fresh set (stdlib only).
 
 Usage: python scripts/fresh/build_user_tasks.py RAW_DIR [EVALSETS_DIR]

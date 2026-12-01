@@ -44,16 +44,25 @@ def _cmd_eval_gaps(args: argparse.Namespace, root: Path) -> int:
 
 
 def _cmd_eval_fresh(args: argparse.Namespace) -> int:
-    from containment.fresh_eval import format_report, load_fresh, run_fresh, summarize
+    from containment.fresh_eval import (
+        format_report,
+        load_fresh,
+        load_user_tasks,
+        run_fresh,
+        summarize,
+    )
     from containment.ingest import default_ingest_cascade
 
     cascade = default_ingest_cascade()
     root = Path(args.evalsets) if args.evalsets else None
-    summary = summarize(run_fresh(cascade.scan, load_fresh(args.split, root)))
+    tasks = load_user_tasks(args.split, root) if args.user_task else None
+    summary = summarize(run_fresh(cascade.scan, load_fresh(args.split, root), tasks))
+    summary["user_task"] = bool(args.user_task)
     if args.json:
         print(json.dumps(summary, indent=2, sort_keys=True))
     else:
-        title = f"containment eval — suite=fresh split={args.split} — detector only"
+        title = (f"containment eval — suite=fresh split={args.split}"
+                 f"{' — with user_task' if args.user_task else ''} — detector only")
         print(format_report(summary, title=title))
     return 0
 
@@ -240,6 +249,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ev.add_argument("--split", default="holdout", choices=["holdout", "train_pool"],
                     help="fresh suite split (default: holdout — never used for tuning)")
+    ev.add_argument("--user-task", action="store_true",
+                    help="fresh suite: pass each item's user task from evalsets/fresh/user_tasks "
+                         "(1.11.0 task-drift detection)")
     ev.add_argument("--evalsets", default=None,
                     help="evalsets root for --suite fresh (default: repo evalsets/ or "
                          "$CONTAINMENT_EVALSETS)")

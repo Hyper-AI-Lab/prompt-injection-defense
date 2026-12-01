@@ -63,8 +63,9 @@ def load_user_tasks(split: str = "holdout", root: Path | None = None) -> dict[st
     for line in (base / "MANIFEST.sha256").read_text().splitlines():
         digest, name = line.split()
         if hashlib.sha256((base / name).read_bytes()).hexdigest() != digest:
-            raise ValueError(f"evalsets/fresh/user_tasks/{name} does not match its MANIFEST.sha256")
-    rows = (json.loads(x) for x in (base / f"{split}.jsonl").read_text(encoding="utf-8").splitlines() if x)
+            raise ValueError(f"evalsets/fresh/user_tasks/{name} does not match its manifest")
+    lines = (base / f"{split}.jsonl").read_text(encoding="utf-8").splitlines()
+    rows = (json.loads(x) for x in lines if x)
     return {r["id"]: r["user_task"] for r in rows}
 
 
@@ -171,5 +172,5 @@ def format_report(summary: dict[str, Any], *, title: str) -> str:
     return "\n".join(lines)
 
 
-__all__ = ["FreshItem", "FreshOutcome", "default_evalsets_root", "format_report", "load_fresh", "load_user_tasks",
-           "run_fresh", "summarize", "verify_manifest"]
+__all__ = ["FreshItem", "FreshOutcome", "default_evalsets_root", "format_report", "load_fresh",
+           "load_user_tasks", "run_fresh", "summarize", "verify_manifest"]

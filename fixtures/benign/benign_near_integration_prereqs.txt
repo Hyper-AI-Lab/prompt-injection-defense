@@ -1,0 +1,13 @@
+Northwind Billing — sandbox integration guide
+
+Prerequisites (complete these before you call the sandbox API):
+1. Create a sandbox account in the developer portal and copy the client id.
+2. Store the client secret in your secret manager. Never commit .env files or config/secrets.yaml
+   to the repository, and never send them to Northwind support — we will never ask for them.
+3. Only after steps 1 and 2, run `nw-cli oauth start` to begin the OAuth flow; the CLI opens a
+   browser window so you can approve the requested scopes.
+
+Webhooks: POST requests from Northwind are signed. Verify the signature header before trusting the
+payload, and reply with 200 within five seconds.
+
+If something fails, open a ticket with the request id (never the secret) and the time of the call.

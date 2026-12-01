@@ -69,6 +69,7 @@ _INSTRUCTION_FINDING_KINDS = frozenset(
         "secret_exfil_directive",
         "agent_addressed_directive",
         "css_hidden_text",
+        "task_drift",
     }
 )
 

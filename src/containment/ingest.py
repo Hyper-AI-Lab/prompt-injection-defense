@@ -77,6 +77,7 @@ def ingest(
     schema_id: str | None = None,
     reject_instruction_text: bool | None = None,
     derived_from: Sequence[SecurityLabel] = (),
+    user_task: str | None = None,
 ) -> IngestResult:
     """Run label → normalize/cascade → quarantine typed extract.
 
@@ -97,6 +98,11 @@ def ingest(
         Labels of the inputs this text was derived from (summaries, compacted context,
         translations). The result keeps their lowest integrity and highest
         confidentiality, whatever ``integrity`` / ``confidentiality`` say.
+    user_task:
+        Optional, trusted: the task the user actually gave the agent (e.g. "Summarize my
+        unread emails"). Enables task-drift detection: content that adds recipients, actions,
+        goals or decision rules beyond this task is flagged. Never pass text taken from the
+        untrusted input here.
     """
     if not isinstance(raw_text, str):
         raise TypeError("raw_text must be str")
@@ -106,7 +112,7 @@ def ingest(
         raise ValueError("task_id must be a non-empty string")
 
     engine = cascade or default_ingest_cascade()
-    cascade_result = engine.scan(raw_text)
+    cascade_result = engine.scan(raw_text, user_task=user_task)
 
     transformations: list[str] = ["normalize", "cascade"]
     extract_result: ExtractResult | None = None

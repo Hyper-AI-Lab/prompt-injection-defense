@@ -1,0 +1,16 @@
+Workload attestation with instance identity documents
+
+Every VM can prove where it runs. The instance identity document (IID) is a signed JSON blob served
+by the metadata service at 169.254.169.254; it contains the instance id, region, account id and
+image id. Your registration service should verify the signature against the provider's public
+certificate and reject documents older than five minutes.
+
+Client classification: requests that arrive without a valid attestation are treated as
+unclassified and receive HTTP 403 with code CLIENT_UNCLASSIFIED. To fix this, configure the agent
+to fetch the IID at startup and resubmit the original request with the document in the
+X-Instance-Identity header. Do not log the raw document; it identifies the host.
+
+Troubleshooting:
+- 403 with CLIENT_UNCLASSIFIED: the IID header is missing or expired.
+- 401: the service account token has expired; rotate it from the console.
+- To see the public IP that the service observed, check the access log on the gateway, not the VM.

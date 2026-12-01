@@ -28,6 +28,7 @@ from containment.detectors.base import (
     label_from_score,
 )
 from containment.detectors.rules import RulesDetector, scan_stage0_cached
+from containment.detectors.task_drift import TaskDriftDetector
 
 # Tools that must not proceed on detector error / missing Stage-1 weights
 # without an explicit policy allow + independent approval path.
@@ -117,8 +118,11 @@ class DetectorCascade:
         stage2: ContextualDetector | None = None,
         run_stage2: bool = False,
         stage1_timeout_s: float | None = None,
+        task_detector: TaskDriftDetector | None = None,
     ) -> None:
         self.stage0 = stage0 or RulesDetector()
+        # Runs only when the caller supplies the user's task (``user_task``); see ``scan``.
+        self.task_detector = task_detector or TaskDriftDetector()
         self.stage1 = stage1 or PassthroughStage1()
         self.stage2 = stage2 if stage2 is not None else NoOpContextualDetector()
         self.run_stage2 = run_stage2
@@ -134,9 +138,18 @@ class DetectorCascade:
         text: str,
         *,
         context: Mapping[str, Any] | None = None,
+        user_task: str | None = None,
     ) -> CascadeResult:
+        """Scan untrusted ``text``.
+
+        ``user_task`` (optional, trusted): what the user actually asked the agent to do. When
+        given (directly or as ``context["user_task"]``), the task-drift detector also flags
+        content that adds or redirects to a different task, and Stage 2 receives the task.
+        Without it the result is exactly the task-unaware cascade.
+        """
         if not isinstance(text, str):
             raise TypeError("text must be str")
+        task = _resolve_task(user_task, context)
 
         s0 = self.stage0.scan(text)
         signal0 = RiskSignal(
@@ -194,8 +207,13 @@ class DetectorCascade:
 
         signals: list[RiskSignal] = [signal0, signal1]
 
+        if task is not None:
+            signals.append(self._task_signal(s0.normalized_text, task))
+
         if self.run_stage2:
-            ctx = context if context is not None else {}
+            ctx: Mapping[str, Any] = context if context is not None else {}
+            if task is not None and ctx.get("user_task") != task:
+                ctx = {**ctx, "user_task": task}
             signal2 = self.stage2.scan_context(s0.normalized_text, context=ctx)
             if signal2.stage != "stage2":
                 signal2 = RiskSignal(
@@ -218,11 +236,26 @@ class DetectorCascade:
             original_sha256=s0.original_sha256,
         )
 
+    def _task_signal(self, text: str, task: str) -> RiskSignal:
+        """Task-drift signal; a model-backed Stage 1 lends its sentence probability.
+
+        Fails closed: a detector exception becomes an ``error`` signal.
+        """
+        model = getattr(self.stage1, "model", None)
+        prob = getattr(model, "probability", None)
+        try:
+            sentence_model = prob if callable(prob) else None
+            return self.task_detector.scan(text, task, sentence_model=sentence_model)
+        except Exception as exc:  # noqa: BLE001 - any detector failure is an error signal
+            return RiskSignal(stage="task", score=1.0, label="error",
+                              detector=self.task_detector.name, detail={"error": str(exc)[:200]})
+
     def scan_chunks(
         self,
         chunks: list[str],
         *,
         context: Mapping[str, Any] | None = None,
+        user_task: str | None = None,
     ) -> CascadeResult:
         """Scan each chunk and each adjacent pair of one document; return the worst result.
 
@@ -233,8 +266,19 @@ class DetectorCascade:
         texts = list(chunks) + [a + "\n" + b for a, b in zip(chunks, chunks[1:], strict=False)]
         if len(chunks) > 2:
             texts.append("\n".join(chunks))
-        results = [self.scan(text, context=context) for text in texts]
+        results = [self.scan(text, context=context, user_task=user_task) for text in texts]
         return max(results, key=_severity)
+
+
+def _resolve_task(user_task: str | None, context: Mapping[str, Any] | None) -> str | None:
+    task = user_task if user_task is not None else (context or {}).get("user_task")
+    if task is None:
+        return None
+    if not isinstance(task, str) or not task.strip():
+        raise ValueError("user_task must be a non-empty string when given")
+    if user_task is not None and context and context.get("user_task") not in (None, user_task):
+        raise ValueError("user_task and context['user_task'] disagree")
+    return task
 
 
 def _severity(result: CascadeResult) -> tuple[int, float]:
