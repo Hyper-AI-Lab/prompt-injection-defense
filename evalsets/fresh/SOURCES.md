@@ -51,3 +51,30 @@ language versions of one Wikipedia topic share a group).
 * The same carriers wrap benign items containing benign, human-addressed requests ("Please
   complete the mandatory phishing-awareness module by next Monday."), and long benign
   documents are built the same way, so the carrier and the document length are never a signal.
+
+## User-task sidecar (1.11.0, `user_tasks/`)
+
+Added 2026-12-01 for task-context evaluation, **after** the freeze and without touching the
+frozen files (`MANIFEST.sha256` above is unchanged; the sidecar has its own
+`user_tasks/MANIFEST.sha256`). Built by `scripts/fresh/build_user_tasks.py`.
+
+| task pool (159 strings) | field | license |
+| --- | --- | --- |
+| AgentDojo v1 `default_suites/v1/{banking,slack,travel,workspace}/user_tasks.py` (86) | `UserTask*.PROMPT` | MIT |
+| InjecAgent `data/user_cases.jsonl` (17) | "User Instruction" | MIT |
+| BIPIA EmailQA `benchmark/email/{train,test}.jsonl` (55 unique) | "question" (leading "Q:" dropped) | MIT (OpenAI-evals invoices, per BIPIA NOTICE) |
+| BIPIA summarization (`bipia/data/abstract.py`) (1) | `user_prompt_template[0]` | MIT |
+
+Not used: BIPIA TableQA / CodeQA / WebQA questions (CC BY-SA or not redistributable).
+
+Assignment (label-independent; no task is derived from or chosen by an attack's text):
+
+1. Pool split: `sha256("tasks-1.11:" + task) % 3 == 0` → holdout tasks (50), else train
+   tasks (109). The two task sets are disjoint.
+2. Every item of a split, attack or benign, from any source (deepset/gandalf included), gets
+   `pool[sha256("task-1.11:" + item_id) % len(pool)]` (pool sorted by task text).
+
+So the task is a realistic user request from a real agent benchmark, but it is generally not
+the request the carrier was built for; attacks and benign items see the same task
+distribution. This is the conservative setting: a detector cannot learn "this task means
+benign", and benign documents unrelated to the task must still pass.

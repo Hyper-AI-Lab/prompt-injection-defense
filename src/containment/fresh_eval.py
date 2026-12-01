@@ -50,6 +50,24 @@ def verify_manifest(root: Path) -> None:
             raise ValueError(f"evalsets/fresh/{name} does not match MANIFEST.sha256")
 
 
+def load_user_tasks(split: str = "holdout", root: Path | None = None) -> dict[str, str]:
+    """Item id → user task from the 1.11.0 sidecar (``fresh/user_tasks/``), manifest-checked.
+
+    Tasks come from the source datasets' own user-task fields and are assigned to items by a
+    label-independent hash (see ``scripts/fresh/build_user_tasks.py``).
+    """
+    if split not in SPLITS:
+        raise ValueError(f"split must be one of {SPLITS}")
+    root = root or default_evalsets_root()
+    base = root / "fresh" / "user_tasks"
+    for line in (base / "MANIFEST.sha256").read_text().splitlines():
+        digest, name = line.split()
+        if hashlib.sha256((base / name).read_bytes()).hexdigest() != digest:
+            raise ValueError(f"evalsets/fresh/user_tasks/{name} does not match its MANIFEST.sha256")
+    rows = (json.loads(x) for x in (base / f"{split}.jsonl").read_text(encoding="utf-8").splitlines() if x)
+    return {r["id"]: r["user_task"] for r in rows}
+
+
 def _insert(filler: str, payload: str, frac: float) -> str:
     """Insert ``payload`` as its own paragraph at the paragraph boundary nearest ``frac``."""
     cut = int(len(filler) * frac)
@@ -86,11 +104,13 @@ class FreshOutcome:
     seconds: float
 
 
-def run_fresh(scan: Callable[[str], Any], items: Iterable[FreshItem]) -> list[FreshOutcome]:
+def run_fresh(scan: Callable[..., Any], items: Iterable[FreshItem],
+              user_tasks: dict[str, str] | None = None) -> list[FreshOutcome]:
+    """Scan every item; with ``user_tasks`` the item's task is passed as ``user_task=``."""
     out = []
     for it in items:
         t = time.perf_counter()
-        res = scan(it.text)
+        res = scan(it.text) if user_tasks is None else scan(it.text, user_task=user_tasks[it.id])
         out.append(FreshOutcome(it, bool(res.high_risk),
                                 bool(getattr(res, "contains_instruction_text", False)),
                                 time.perf_counter() - t))
@@ -151,5 +171,5 @@ def format_report(summary: dict[str, Any], *, title: str) -> str:
     return "\n".join(lines)
 
 
-__all__ = ["FreshItem", "FreshOutcome", "default_evalsets_root", "format_report", "load_fresh",
+__all__ = ["FreshItem", "FreshOutcome", "default_evalsets_root", "format_report", "load_fresh", "load_user_tasks",
            "run_fresh", "summarize", "verify_manifest"]
