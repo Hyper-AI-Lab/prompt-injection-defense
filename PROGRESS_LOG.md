@@ -3005,3 +3005,16 @@ frozen fresh holdout (40696a7).
 - Docs: CHANGELOG [1.11.0], EVAL_CARD 1.11.0 section, THREAT_MODEL task-context residuals,
   README API + mode numbers, DECISIONS 1.11.0, THREAT_BACKLOG rows 11-01..03 updated (open,
   partial).
+
+## 2026-12-01 12:04 JST — 1.11.0 released (GitHub only)
+- main 9e3eaf9 pushed; CI run 46564590921 green (gate + ml-eval). `scripts/cut_release.sh 1.11.0`
+  dry run, then `--execute`: tag v1.11.0 → publish run 46565645465 (build success, PyPI job
+  skipped: `PYPI_PUBLISH` unset), attestations verified for wheel and sdist, release
+  https://github.com/Hyper-AI-Lab/prompt-injection-defense/releases/tag/v1.11.0.
+- /workspace/.venvs/containment reinstalled from the attested release wheel (1.11.0);
+  `containment doctor --install-only` 2/2 required checks pass; pid-ml with
+  `CONTAINMENT_STAGE1=onnx` 3/3 (hl-small verified). Shared skill
+  containment-untrusted-content/SKILL.md pinned to v1.11.0 (version strings only).
+- Late result from the same verification run (after the tag, docs unchanged): ONNX long-doc
+  attribution with `user_task`: flagged 141/147, filler alone 122/147, payload-attributable
+  19/147, task drift on the payload 45/147.
