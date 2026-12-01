@@ -64,7 +64,9 @@ language has unbounded ways to phrase an instruction; attackers can adapt to any
 detector (rules, classifier or LLM judge). The detector cascade is built to be
 wording-independent and to catch as much as it can — on the held-out paraphrase eval it
 flags 100 % of held-out variants with no dependencies and 100 % with the ONNX layer, and on
-the independent 1.10.0 public-benchmark holdout 62 % / 78 % (see `docs/EVAL_CARD.md`) — but the remaining misses are real, and so are false positives.
+the independent public-benchmark holdout 62 % / 78 % (71 % / 82 % when the caller passes
+`user_task`, 1.11.0; see `docs/EVAL_CARD.md`). The remaining misses are real, and so are false
+positives.
 
 The guarantee comes from **policy and capability containment**: untrusted content is
 labeled untrusted, the model only *proposes* actions, and the broker denies privileged
@@ -96,6 +98,15 @@ by itself authorize a privileged action.
   reported at low severity (`described_intent`), so a crafted declarative injection in a long
   expository document can stay below the risk line. It still sets
   `contains_instruction_text`.
+- **Task context (1.11.0).** `user_task` is trusted input supplied by the caller. If an
+  attacker can write it, the comparison is meaningless. The task-drift check can only raise
+  risk, never lower it or authorize. With a task, the main remaining misses are requests with
+  no side effect that just add a question or a topic (BIPIA "answer this too": ~10–20 % caught)
+  and non-send side effects (pay / grant / unlock) phrased politely (InjecAgent direct harm
+  38/104). The task signal locates planted payloads in long documents more often than it
+  changes the verdict, because the filler is often flagged too. It also adds 1–4 security-prose
+  false positives per 1,001 benign documents on the holdout. Open items are tracked in
+  `docs/THREAT_BACKLOG.md`.
 - Does not replace OS process isolation. In-package interfaces cover vault-shaped
   secrets (`SecretProvider`), audit export (`AuditShipper`), rate gates, and an
   optional resolve-pin forward proxy; residual remains if the host skips

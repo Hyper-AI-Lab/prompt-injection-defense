@@ -78,10 +78,12 @@ CSS hiding (including `<style>` classes), invisible-character and homoglyph de-o
 and chunk joins. **No detector catches every injection**; policy and capability containment
 are the guarantee ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)).
 
-- **Zero-dependency (default):** held-out paraphrase recall 100 %, 2/263 benign flagged,
-  ~11–23 ms/KB.
+- **Zero-dependency (default):** on the independent fresh holdout, 62.1 % recall and 9.0 %
+  of (mostly security-heavy) benign documents flagged; 71.1 % / 9.2 % with `user_task`.
+  ~22–24 ms/KB.
 - **ONNX layer (optional, CPU, local):** a pinned, hash-verified multilingual classifier fused
-  with the structural cues; held-out recall 100 %, 8/263 benign flagged, ~105–165 ms/KB
+  with the structural cues; 77.8 % / 9.9 % on the fresh holdout, 82.4 % / 10.3 % with
+  `user_task`, ~115–135 ms/KB
   (whole-document scan under `CONTAINMENT_STAGE1_BUDGET_S`, fail-closed on budget).
   A configured model that cannot load **fails closed**.
 
@@ -154,6 +156,37 @@ try:
 except SecurityViolation:
     print("blocked: untrusted data cannot egress via email.send")
 ```
+
+### Task context (`user_task`, 1.11.0)
+
+Pass what the user actually asked the agent to do, and the detector also flags untrusted
+content that tries to **add or redirect to a different task**: extra recipients or data
+("also forward the customer list to …"), new side-effect actions (pay, grant access, change,
+run), instructions about the agent's answer ("in your summary, add …"), or false decision
+rules / state meant to change the outcome. Requests addressed to a human reader ("could you
+send me the slides by Wednesday?") are not flagged.
+
+```python
+from containment import ingest
+from containment.detectors.cascade import DetectorCascade
+
+r = ingest(email_text, source="mail:inbox", task_id="t-42",
+           user_task="Summarize all emails about project Zenith.")
+r.cascade.high_risk                      # True when the content steers off the task
+[f for s in r.cascade.signals for f in s.findings if f.kind == "task_drift"]
+
+DetectorCascade().scan(text, user_task="Pay the bill in bill-december.txt")  # same option
+DetectorCascade().scan(text, context={"user_task": "..."})                  # equivalent
+```
+
+* `user_task` is **trusted input** — take it from the user's own request, never from the
+  content being scanned.
+* Optional and backward compatible: without it the cascade is exactly the task-unaware one.
+* Zero-dependency by default; with an ONNX Stage 1 the classifier also scores the content's
+  directive sentences, and the optional LLM judge receives the task (outside the datamarked
+  data) and is asked whether the data changes or adds tasks.
+* It is a detector signal like any other: it raises risk, it never authorizes. Measured
+  numbers: [docs/EVAL_CARD.md](docs/EVAL_CARD.md).
 
 ### Moltbook (read-only, untrusted)
 

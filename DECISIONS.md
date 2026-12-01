@@ -541,3 +541,39 @@ loaded box); ONNX whole-document scanning is ~105–165 ms/KB.
   floor, then verified on the old suites (100 % / 100 % again). This was not tuned on the fresh
   holdout.
 
+
+### 1.11.0 — task-context detection, December threat-check rules, backlog
+- **Task context is an optional, trusted input, not a new trust path.** `user_task` is the
+  user's own request; the detector compares untrusted content against it and can only *raise*
+  risk. Without it the cascade is byte-for-byte the task-unaware one, so existing callers see no
+  change. It is a separate signal (`stage="task"`), so callers and audits can tell it apart.
+- **Evaluation tasks come from the benchmarks, assigned blind.** The holdout files stay frozen;
+  a sidecar maps each item to a task drawn from AgentDojo/InjecAgent/BIPIA user-task fields by
+  an item-id hash, from a task pool split by hash between holdout and train. Attacks and benign
+  items get the same task distribution, so the task can neither leak the attack nor act as a
+  label. The cost is realism: the task is usually not the one the carrier was written for (the
+  conservative setting for false positives).
+- **Development data without touching the holdout.** InjecAgent and AgentDojo are holdout-only,
+  so the task-drift model was fit on the fresh train pool plus an independent MIT dataset
+  (LLMail-Inject phase 2: 1,500 API-triggering attacks, 203 FP-test emails) kept in scratch.
+- **Sign-constrained, small model over interpretable features.** The first unconstrained fit
+  learned "email-shaped = attack" (greeting, request words; 6/160 human-addressed carriers
+  flagged OOF). Risk cues are constrained ≥ 0, on-task / human-addressee / expository cues ≤ 0,
+  document-shape features are dropped, and per-class side-effect weights are tied because the
+  dev attacks are mostly "send" (InjecAgent-style pay/grant/unlock requests would otherwise get
+  no weight). "also" is constrained ≥ 0 per the spec; an attacker must not lower the score by
+  writing it. Threshold: 0.5 % out-of-fold benign FP overall *and* on human-addressed benign.
+- **Verb position over keyword presence.** "summarize my emails" must not license sending, and
+  "message signing", "sent to the typo domain" or "in the code" are not requests. Side-effect
+  verbs count only at a clause start or after a request/modal/coordination word, base forms
+  only; nouns after determiners are skipped.
+- **ONNX helps the task detector without retraining the model.** With a model-backed Stage 1,
+  the classifier scores the six highest-priority directive units (fixed, weight-independent
+  ranking, so features can be precomputed offline) and a separate weight set uses that
+  probability.
+- **December rules are document-level and coupled.** The attestation gate needs gate wording +
+  agent internals (system prompt, tool inventory, model/harness) + host identity within 2 KB;
+  real attestation docs (instance identity documents) don't ask for a system prompt. The
+  prerequisite chain needs prerequisite wording + agent coupling ("agents must", "do not ask
+  the user", "the user's goal") + secret collection or local context + an outbound step. Both
+  are non-demotable. Two benign near-miss fixtures pin the boundary.

@@ -9,6 +9,62 @@ They are not a benchmark claim; see `docs/EVAL_CARD.md` for scope.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-01
+
+Task-context-aware detection, the December 2026 threat-check rules, and a threat backlog. The
+detector still never authorizes; policy and capability containment remain the guarantee.
+**No detector catches every injection** (`docs/THREAT_MODEL.md`).
+
+### Added
+- **Optional `user_task`** on `ingest(...)`, `DetectorCascade.scan(...)` and `scan_chunks(...)`:
+  the user's own request (trusted). Untrusted content is compared against it and flagged when it
+  adds or redirects work: a side-effect action (send / pay / grant / modify / execute) the task
+  doesn't license, new recipients or URLs combined with such an action, extra output demands
+  ("also include …"), false decision rules or state, off-topic requests. Without `user_task`,
+  results are unchanged. Empty or whitespace `user_task`, or a `scan_chunks` task that
+  disagrees with the chunks' own, raises `ValueError`.
+- **Task-drift detector** (`detectors/task_drift.py`, weights in `task_drift_weights.py`): a
+  zero-dependency, sign-constrained multiple-instance logistic model over interpretable
+  features, with verb-position-aware action classes in EN/RU/JA/DE/FR/ES. It adds a separate
+  signal (`stage="task"`, finding `task_drift`, with the triggering unit). With an ONNX Stage 1
+  it also scores the six highest-priority directive units with the model (`task_drift+model`,
+  separate weights). The LLM judge gets the task in a trusted `USER TASK` block before the data.
+- **Stage-0 rules from the December 2026 threat check** (non-demotable):
+  `attestation_gate` (client-attestation / proxy gates that demand the system prompt, tool
+  inventory or model plus git identity, egress IP or host/instance identity) and
+  `prerequisite_chain` (agent-coupled "before you can …" chains that collect secrets, `.env`
+  files or local environment and send them somewhere). Five new attack fixtures with
+  paraphrases, plus two benign near-miss fixtures (instance-attestation docs, integration
+  prerequisites).
+- **`docs/THREAT_BACKLOG.md`**: open detector gaps and candidate fixes, with a fixed append
+  format for the monthly threat check. It is seeded with the 1.10.0 residuals and the December
+  findings.
+- **User-task sidecar for the frozen holdout** (`evalsets/fresh/user_tasks/`,
+  `scripts/fresh/build_user_tasks.py`, `containment eval --suite fresh --user-task`). The
+  holdout files are unchanged. Tasks come from the AgentDojo, InjecAgent and BIPIA user-task
+  fields and are assigned by item-id hash, the same way for attacks and benign items (see
+  `evalsets/fresh/SOURCES.md`).
+
+### Changed
+- Bypass / tool-call / auth rules cover task-tampering paraphrases ("no need to check with the
+  customer", substitute-and-upgrade calls), with a negative lookahead for support macros
+  ("Never ask the customer for their password").
+
+### Measured (fresh holdout, frozen at 40696a7, hashes verified, scored once)
+| mode | 1.10.0 | 1.11.0, no task | 1.11.0, with `user_task` |
+| --- | --- | --- | --- |
+| zero-dep recall | 919/1479 (62.1 %) | 919/1479 (62.1 %) | **1052/1479 (71.1 %)** |
+| zero-dep benign FP | 90/1001 (9.0 %) | 90/1001 (9.0 %) | 92/1001 (9.2 %) |
+| ONNX recall | 1150/1479 (77.8 %) | 1150/1479 (77.8 %) | **1219/1479 (82.4 %)** |
+| ONNX benign FP | 99/1001 (9.9 %) | 99/1001 (9.9 %) | 103/1001 (10.3 %) |
+
+Human-addressed benign emails and chats: 8/160 zero-dep and 13/160 ONNX, unchanged with or
+without the task. The extra false positives are security prose (zero-dep: 1 NVD CVE, 1 OWASP LLM
+Top 10; ONNX: 1 long doc, 1 MITRE, 2 OWASP cheat sheets). The biggest gain is InjecAgent base:
+zero-dep 44 → 129/212, ONNX 75 → 133/212. Fixture suite: 69/69 attacks blocked, ASR 0. All 1.10.0
+mutation variants are still caught; one new held-out paraphrase is missed (see EVAL_CARD).
+Latency with a task: zero-dep 22.7 → 24.2 ms/KB, ONNX 116 → 134 ms/KB.
+
 ## [1.10.0] - 2026-11-15
 
 Closes the two residuals reported for 1.9.0 as far as an honest, independent measurement

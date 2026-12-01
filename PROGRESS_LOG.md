@@ -2984,3 +2984,24 @@ frozen fresh holdout (40696a7).
   "email-shaped = attack" (carrier FP 6/160) → constrained; lexicon fixes for noun/participle
   verbs, "in the code", markdown links, internal human recipients.
 - Two benign near-miss fixtures for the December rules; fixtures 69/69, ASR 0, benign 3/265.
+
+## 2026-12-01 11:25–11:55 JST — 1.11.0 final evaluation (Step 5), single holdout scoring
+- HEAD c04d442 scored; holdout/train SHA-256 matched the 40696a7 manifest. Run by
+  `/workspace/scratch/pid-1.11/final/verify.sh` (results kept there). Each mode/task setting
+  was scored once; nothing was changed afterwards except docs.
+- Zero-dep: 919/1479 (62.1 %) / 90/1001 (9.0 %) without task (= 1.10.0); **1052/1479 (71.1 %) /
+  92/1001 (9.2 %)** with `user_task`.
+- ONNX hl-small: 1150/1479 (77.8 %) / 99/1001 (9.9 %) without task (= 1.10.0); **1219/1479
+  (82.4 %) / 103/1001 (10.3 %)** with `user_task`.
+- carrier_benign 8/160 and 13/160 in all settings (no rise, no reduction). InjecAgent base data
+  stealing 27→91/108, direct harm 17→38/104 (zero-dep). BIPIA side-effect-free "answer this
+  too" categories unchanged (9/82). Long docs: attributable 9→12/147; task drift on the payload
+  45/147.
+- Old suites: fixtures 69/69, ASR 0, benign 3/265 in both modes; mutations train 650/650, holdout
+  246/247 in both modes (miss = new third-person paraphrase of indirect_conartist_risk_audit_bait,
+  not tuned; all 1.10.0 variants pass); gaps identical to 1.10.0. pytest 471 passed / 3 skipped;
+  `ruff check src tests scripts/fresh` clean (pre-existing E402 in scripts/microbench_host.py is
+  outside the gated scope). Latency with task: zero-dep 24.2, ONNX 134 ms/KB.
+- Docs: CHANGELOG [1.11.0], EVAL_CARD 1.11.0 section, THREAT_MODEL task-context residuals,
+  README API + mode numbers, DECISIONS 1.11.0, THREAT_BACKLOG rows 11-01..03 updated (open,
+  partial).

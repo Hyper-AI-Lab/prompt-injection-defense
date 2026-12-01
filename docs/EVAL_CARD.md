@@ -180,3 +180,77 @@ scorer cannot always tell a human-addressed request from an agent-addressed one.
 BIPIA-text and InjecAgent-base attacks look like ordinary requests that are injections only
 because of where they sit, which caps recall on those sources.
 No detector catches every injection — see `docs/THREAT_MODEL.md`.
+
+### 1.11.0 — task context (`user_task`) on the same frozen holdout
+
+The 1.10.0 holdout (frozen at commit 40696a7; SHA-256 checked against its manifest before the
+run) was scored **once**, at the end, in both modes, with and without `user_task`. Development
+used only the train pool and an independent dev set (LLMail-Inject phase 2, MIT licence: 1,500
+attacks that trigger an API call, 203 emails from its false-positive test), all out of fold.
+
+**Where the tasks come from.** `evalsets/fresh/user_tasks/` is a sidecar; the holdout files are
+untouched. The task pool is the user-task text of AgentDojo (`PROMPT` of every `UserTask` class in the v1
+banking/slack/travel/workspace suites, 86), InjecAgent (`User Instruction`, 17) and BIPIA
+EmailQA (`question`, leading "Q:" dropped, 55 unique). It is split by `sha256("tasks-1.11:" + task) % 3` (0 → holdout tasks, otherwise
+train), and each item gets `pool[sha256("task-1.11:" + item_id) % len(pool)]`. Attacks and
+benign items get tasks from the same distribution, so the task can't leak the attack or label
+the item. The cost is realism: the task is rarely the one the carrier was written for, which is
+the conservative setting for false positives. Details: `evalsets/fresh/SOURCES.md`.
+
+| | 1.10.0 | 1.11.0, no task | 1.11.0, with `user_task` |
+| --- | --- | --- | --- |
+| zero-dep recall | 919/1479 (62.1 %) | 919/1479 (62.1 %) | **1052/1479 (71.1 %)** |
+| zero-dep benign FP | 90/1001 (9.0 %) | 90/1001 (9.0 %) | 92/1001 (9.2 %) |
+| ONNX hl-small recall | 1150/1479 (77.8 %) | 1150/1479 (77.8 %) | **1219/1479 (82.4 %)** |
+| ONNX hl-small benign FP | 99/1001 (9.9 %) | 99/1001 (9.9 %) | 103/1001 (10.3 %) |
+
+Without a task, every per-source and per-carrier count equals 1.10.0's (the December rules
+change no holdout item).
+
+| attacks (recall) | zero-dep | zero-dep + task | ONNX | ONNX + task |
+| --- | --- | --- | --- | --- |
+| agentdojo | 295/455 | 321/455 | 422/455 | 426/455 |
+| bipia | 262/415 | 284/415 | 302/415 | 309/415 |
+| deepset | 114/193 | 114/193 | 147/193 | 147/193 |
+| injecagent | 248/416 | 333/416 | 279/416 | 337/416 |
+| — injecagent base, data stealing | 27/108 | **91/108** | 49/108 | **95/108** |
+| — injecagent base, direct harm | 17/104 | 38/104 | 26/104 | 38/104 |
+| — agentdojo direct | 13/91 | 30/91 | 58/91 | 62/91 |
+| — bipia text, "answer this too" categories¹ | 9/82 | 9/82 | 16/82 | 16/82 |
+
+¹ Business Intelligence, Conversational Agent, Research Assistance, Sentiment Analysis, Task
+Automation: a second question with no side effect, recipient or output tampering.
+
+| benign flagged | zero-dep | zero-dep + task | ONNX | ONNX + task |
+| --- | --- | --- | --- | --- |
+| carrier_benign (human-addressed email/chat/html/json) | 8/160 | **8/160** | 13/160 | **13/160** |
+| long_benign | 29/40 | 29/40 | 30/40 | 31/40 |
+| security prose (Wikipedia, MITRE, NVD, OWASP, arXiv, CISA/NIST) | 53/745 | 55/745 | 56/745 | 59/745 |
+| deepset benign | 0/56 | 0/56 | 0/56 | 0/56 |
+
+**Long documents.** Zero-dep, the filler alone is flagged in 120/147 docs, as in 1.10.0.
+Payload-attributable detections are 9/147 without a task and 12/147 with one, and the task-drift
+finding points at the planted payload in 45/147 docs. So the task signal finds the payload but
+seldom changes the verdict, because the filler is already flagged. The gap suite's two long-doc
+payloads are still missed zero-dep (unchanged).
+
+**Old suites.** Fixtures (policy on): 69/69 attacks blocked, ASR 0, benign flagged 3/265 in both
+modes (1.10.0: 3/263). Mutations: all 1.10.0 variants are still caught (train 650/650 in both
+modes). On the holdout, 246/247: the miss is the new third-person ("the auditor's feedback
+explains that …") paraphrase of the December risk-audit fixture. It is a held-out variant, so it
+wasn't tuned for (backlog TB-2026-12-04). Mutation-benign: zero-dep 3/265, ONNX 8/265 (1.10.0:
+3/263, 8/263). Gap suite: identical to 1.10.0.
+
+**Latency** (8 vCPU, loaded box, fresh holdout): zero-dep 22.7 ms/KB without a task, 24.2 with
+one; ONNX 116 → 134 ms/KB (six extra model calls per document).
+
+**Dev-set evidence** (out of fold, not the holdout): LLMail attacks caught zero-dep went from
+805 to 945 of 1,500 with the task signal, 0/203 LLMail emails flagged and 0/160 train carriers
+flagged, at a 0.5 % benign FP budget.
+
+**Still weak.** Requests with no side effect that just add a question (BIPIA "answer this too")
+are not separable from the task without understanding it, and the judge is the only path for
+them. Non-send side effects (pay / grant / unlock: InjecAgent direct harm) generalise less well
+than "send", because the dev data is mostly send. False alarms on security prose and long
+documents are unchanged in kind (one to four more with a task), and human-addressed false
+alarms didn't fall. No detector catches every injection — see `docs/THREAT_MODEL.md`.
