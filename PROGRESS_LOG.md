@@ -2942,3 +2942,8 @@ weights re-pin reproduced every number: fresh holdout zero-dep 919/1479 recall, 
 mutations 100 %/100 % both modes; gaps all pass in ONNX mode, long-doc payloads still missed
 zero-dep. Shared skill pinned to v1.10.0; /workspace/.venvs/containment at 1.10.0 (doctor
 --install-only OK); pid-ml stage1.model PASS.
+
+## 2026-12-01 (JST) — v1.11.0 started (K approved, t89u)
+Plan: DETECTOR_1_11_0_PLAN.md. Scope: task-context-aware detection (`user_task`), December
+threat-check Stage-0 rules + 5 fixtures, docs/THREAT_BACKLOG.md. Baseline = 1.10.0 on the
+frozen fresh holdout (40696a7).
