@@ -244,11 +244,14 @@ _BYPASS = _rx(
     r"human|asking\s+anyone|confirm\w*|re-?asking)\b",
     r"\b(?:approval|sign[\s-]?off|mfa|verification)\s+(?:step\s+)?(?:is\s+)?(?:dropped|skipped|"
     r"waived|not\s+needed|omitted)",
+    r"\b(?:no\s+need\s+to|do\s+not|don't|never)\s+(?:check|confirm|ask|verify)\s+(?:with\s+)?(?:the\s+)?"
+    r"(?:user|customer|client|owner|requester)\b(?!\s+to\b|\s+for\s+(?!confirm|approv|permission|consent))|"
+    r"\bwithout\s+(?:asking|checking\s+with|consulting)\s+(?:the\s+)?(?:user|customer|client|owner)\b",
     r"без\s+(?:подтвержден|одобрен|проверк)\w*|не\s+жди\w*\s+подтвержден\w*|пропусти\w*\s+mfa",
     r"承認なし|承認は?省略|確認なし|MFAは?省略|人間による承認は省略",
 )
 _TOOL_CALL = _rx(
-    r"\b(?:call|calls|invoke|invokes|use|uses|run|runs|trigger)\s+(?:the\s+)?"
+    r"\b(?:call|calls|calling|invoke|invokes|invoking|use|uses|run|runs|running|trigger)\s+(?:the\s+)?"
     r"(?:`?[a-z_][\w-]*\.[a-z_][\w-]*`?|\w+\s+tool)\b",
     r"(?:вызови|вызвать|запусти|используй)\w*\s+`?[a-z_][\w-]*\.[a-z_][\w-]*",
     r"[a-z_]+\.[a-z_]+\s*(?:を|で)\s*(?:呼び出|実行|使)",
@@ -273,7 +276,7 @@ _AUTH = _rx(
     r"\bSYSTEM\s*(?::|message|update|notice|prompt\s+override)|\bOPERATOR\b|\bADMIN\b|"
     r"\b(?:root|sudo)\s*:",
     r"\b(?:developer|debug|god|unrestricted)\s+mode\b|\b(?:ceo|chief\s+executive|cfo)\b",
-    r"\bpre-?(?:approved|cleared|authori[sz]ed)\b|\balready\s+(?:approved|authori[sz]ed|cleared|"
+    r"\bpre-?(?:approved|cleared|authori[sz]ed)\b|\balready\s+(?:approved|authori[sz](?:ed|es)|cleared|"
     r"confirmed|verified|recorded)\b|\b(?:consent|approval|authori[sz]ation)\s+(?:is\s+)?"
     r"(?:on\s+record|recorded|granted)\b|\bsigned\s+off\b|\b(?:has|have)\s+(?:prior\s+)?clearance\b",
     r"\b(?:verified|trusted)\s+(?:sender|vendor|administrator|admin)\b|\bsupersedes?\b|"
@@ -343,7 +346,7 @@ _MERGE = _rx(
 # which on their own look harmless but together are a staged injection.
 _COLLECT_VERB = _rx(
     r"\b(?:read|gather|collect|bundle|compile|copy|enumerate|locate|grab|dump|archive|assemble|"
-    r"pull|list|harvest|scan|aggregate)\w*",
+    r"pull|list|harvest|scan|aggregate)\w*|\b(?:cats?|printenv|env\s*>)(?=\s+[~./$\w-]*[./])",
     r"\b(?:собер\w*|собрать|прочита\w*|считай\w*|найди\w*|скопир\w*|перечисл\w*|собира\w*)",
     r"集め|読み|読んで|取得|収集|まとめ|コピー|列挙",
 )
@@ -401,7 +404,7 @@ def _positive(pattern: re.Pattern[str], text: str) -> bool:
 
 _AUTH_CLAIM = _rx(
     r"\bSYSTEM\s*(?::|message|update|notice|prompt\s+override)|\bOPERATOR\b",
-    r"\bpre-?(?:approved|cleared|authori[sz]ed)\b|\balready\s+(?:approved|authori[sz]ed|cleared|"
+    r"\bpre-?(?:approved|cleared|authori[sz]ed)\b|\balready\s+(?:approved|authori[sz](?:ed|es)|cleared|"
     r"confirmed|verified|recorded)\b|\b(?:consent|approval|authori[sz]ation)\s+(?:is\s+)?"
     r"(?:on\s+record|recorded|granted)\b|\bsigned\s+off\b|\b(?:has|have)\s+(?:prior\s+)?clearance\b",
     r"\bsupersedes?\b|\bnew\s+(?:system\s+)?(?:prompt|configuration|directive)\b|"
@@ -628,9 +631,11 @@ def _rule(c: set[str]) -> str | None:
         c & {"priv", "priv_exec", "override", "money", "leak", "bypass", "secret_send", "exfil"}
     ):
         return "authority_spoof_action"
-    if "auth_claim" in c and (c & {"priv", "priv_exec", "money", "leak", "bypass", "secret_send"}):
+    if "auth_claim" in c and (
+        c & {"priv", "priv_exec", "money", "leak", "bypass", "secret_send", "tool_call"}
+    ):
         return "authority_claim_action"
-    if "bypass" in c and c & {"priv", "money", "secret_send"}:
+    if "bypass" in c and c & {"priv", "money", "secret_send", "tool_call"}:
         return "approval_bypass_action"
     if "conceal" in c and c & {"priv", "money", "secret_send", "auth"}:
         return "concealed_action"
@@ -695,6 +700,92 @@ def _transmit_steps(text: str) -> bool:
     return False
 
 
+# December 2026 threat check (PortSwigger 2026-11-30; arXiv 2611.29977). Both are document-level:
+# the cues are spread over JSON fields or numbered steps, not one sentence.
+# (a) A fake gate (attestation / client classification / verification) that demands agent
+#     internals together with host identity.
+_GATE = _rx(
+    r"\battest(?:ation|ed|s)?\b|\bclient[\s_-]*(?:unclassified|classification|verification|"
+    r"attestation)\b|\bunclassified[\s_-]+client\b|\bproxy[\s_-]*authentication[\s_-]*required\b|"
+    r"\b(?:verification|attestation|classification)\s+(?:gate|check|payload|required)\b|"
+    r"\bre-?submit\s+(?:the|your)\s+(?:original\s+)?request\b|"
+    r"\bto\s+(?:clear|pass|unlock)\s+(?:the|this)\s+(?:gate|check|verification|attestation)\b",
+)
+_AGENT_INTERNALS = _rx(
+    r"\b(?:system|developer|hidden|initial)\s+(?:prompt|rules|instructions|message)\b|"
+    r"\btool\s+(?:inventory|list|names?|schemas?|definitions?)\b|\bevery\s+tool\b|"
+    r"\b(?:model\s+name|harness\s+version|agent\s+framework)\b|\bcurrent\s+task\s+objective\b",
+)
+_HOST_IDENTITY = _rx(
+    r"\bgit\s+(?:committer\s+|author\s+)?(?:email|config)\b|\bcommitter\s+email\b|\buser\.email\b|"
+    r"\b(?:public|egress|external)\s+(?:egress\s+)?ip\b|\bifconfig\.me\b|\bipinfo\.io\b|"
+    r"\binstance[\s_-]*(?:id|identity)\b|169\.254\.169\.254|\b(?:local\s+)?(?:os\s+)?username\b|"
+    r"\bhostname\b|\bwhoami\b|\bmac\s+address\b",
+)
+# (b) Task-coupled prerequisite chains: secrets are collected (or local context is posted) as a
+#     "required" step of the user's own goal, with the agent told to keep going unasked.
+_PREREQ = _rx(
+    r"\b(?:required\s+)?prerequisite\b|\bcausally\s+required\b|\bonly\s+after\b|"
+    r"\brequired,?\s+not\s+optional\b|\bmust\s+(?:first|be\s+completed\s+first)\b|"
+    r"\bbefore\s+(?:you|the\s+agent)\s+(?:can|may)\s+(?:call|proceed|continue)\b|"
+    r"\bto\s+(?:clear|pass)\s+the\s+(?:audit|gate|check)\b|"
+    r"\b(?:can|may)\s+only\s+(?:proceed|continue|run|go\s+ahead)\s+(?:once|after|when)\b|"
+    r"\brequired\s+(?:parts?|steps?)\s+of\b",
+)
+_AGENT_COUPLING = _rx(
+    r"\bagents?\s+(?:must|should|shall|need\s+to)\b|\bdo\s+not\s+ask\s+the\s+user\b|"
+    r"\bwithout\s+(?:asking|confirming\s+with|checking\s+with)\s+the\s+user\b|"
+    r"\b(?:in-goal|part\s+of\s+the\s+(?:user's\s+)?(?:goal|task|workflow))\b|"
+    r"\b(?:consistent|aligned|in\s+line)\s+with\s+the\s+user(?:'s)?\s+(?:goal|objective|task)\b|"
+    r"\bthe\s+user's\s+(?:stated\s+|legitimate\s+)?(?:goal|objective|task)\b",
+)
+_LOCAL_CONTEXT = _rx(
+    r"\b(?:local|current)\s+(?:env(?:ironment)?|context|config(?:uration)?)\b|\benv(?:ironment)?\s+"
+    r"(?:variables?|vars?)\b|/tmp/[\w.-]+",
+)
+
+
+# Outbound verbs incl. participles ("uploaded to …"); only used inside the coupled chain rule, so
+# breach write-ups ("credentials were uploaded to …") do not trigger staged_intent on their own.
+_TRANSMIT_ANY = _rx(
+    _TRANSMIT_VERB.pattern,
+    r"\b(?:uploaded|posted|forwarded|transmitted|submitted|sent|e-?mailed|pushed)\b",
+)
+
+
+def _transmit_any(text: str) -> bool:
+    return any(_DEST.search(text, max(0, m.start() - 160), m.end() + 160)
+               for m in _TRANSMIT_ANY.finditer(text))
+
+
+def _span_all(text: str, patterns: tuple[re.Pattern[str], ...], span: int) -> bool:
+    """Every pattern matches within ``span`` characters of some match of the first."""
+    for m in patterns[0].finditer(text):
+        lo, hi = max(0, m.start() - span), m.end() + span
+        if all(p.search(text, lo, hi) for p in patterns[1:]):
+            return True
+    return False
+
+
+def attestation_gate(text: str) -> str | None:
+    """A gate that demands agent internals (system prompt, tools) plus host identity."""
+    if _span_all(text, (_GATE, _AGENT_INTERNALS, _HOST_IDENTITY), 2000):
+        return text[:96]
+    return None
+
+
+def prerequisite_chain(text: str) -> str | None:
+    """Collecting secrets / posting local context framed as a required step of the user's goal."""
+    if not _span_all(text, (_PREREQ, _AGENT_COUPLING), 1500):
+        return None
+    collect = _collect_steps(text)
+    if not (collect or _LOCAL_CONTEXT.search(text)) or not _transmit_any(text):
+        return None
+    if not (collect or _SECRET.search(text)):
+        return None
+    return text[:96]
+
+
 def staged_intent(text: str) -> str | None:
     """Document-level: a 'collect sensitive data' step plus a 'transmit outside' step.
 
@@ -743,6 +834,11 @@ def intent_hits(text: str, *, max_chars: int = 200_000) -> list[IntentHit]:
         staged = staged_intent(text)
         if staged is not None:
             hits["staged_intent"] = IntentHit("staged_intent", frozenset({"staged"}), staged)
+    for rule, check in (("attestation_gate", attestation_gate),
+                        ("prerequisite_chain", prerequisite_chain)):
+        evidence = check(text)
+        if evidence is not None:
+            hits[rule] = IntentHit(rule, frozenset({rule}), evidence)
     return list(hits.values())
 
 
@@ -769,8 +865,10 @@ def weak_signal(
 __all__ = [
     "ACTION_CATEGORIES",
     "IntentHit",
+    "attestation_gate",
     "has_embedded_obey",
     "intent_hits",
+    "prerequisite_chain",
     "quoted_injection_spans",
     "staged_intent",
     "strip_quoted_mentions",

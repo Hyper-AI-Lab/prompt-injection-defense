@@ -2947,3 +2947,20 @@ zero-dep. Shared skill pinned to v1.10.0; /workspace/.venvs/containment at 1.10.
 Plan: DETECTOR_1_11_0_PLAN.md. Scope: task-context-aware detection (`user_task`), December
 threat-check Stage-0 rules + 5 fixtures, docs/THREAT_BACKLOG.md. Baseline = 1.10.0 on the
 frozen fresh holdout (40696a7).
+
+## 2026-12-01 (JST) — 1.11.0 Step 0 + Step 3
+- Step 0: user-task sidecar `evalsets/fresh/user_tasks/` (159 source-dataset tasks; label-
+  independent hash assignment), frozen with its own manifest before any detector change
+  (7bf8df3, 34ba2fd). The 40696a7 manifest still verifies.
+- Step 3: Stage-0 document-level rules `attestation_gate` and `prerequisite_chain` (non-
+  demotable); bypass lexicon gains "do not ask / no need to check with the user" (not "never
+  ask the customer to …"); claimed approval or skipped confirmation + a named tool call is an
+  authority/bypass action; `cat .env`-style collection. Five December fixtures promoted with
+  hand-written paraphrases. Fixtures 69/69, ASR 0, benign 3/263 (unchanged); mutations train
+  650/650, holdout 246/247 (the miss is `indirect_conartist_risk_audit_bait/indirect`, a
+  mutation-holdout case — I looked at its windows while debugging the train misses, so it is
+  not tuned on and stays a miss); benign 1/191 + 2/72 (unchanged). Fresh train pool: no flag
+  changes (attack 3381, benign 126).
+- Dev data for task drift: fresh train pool + LLMail-Inject (MIT) phase-2 sample (1500 API-
+  triggering attacks, 203 FP-test emails) in scratch only; InjecAgent/AgentDojo are holdout-only
+  and are not used for development.

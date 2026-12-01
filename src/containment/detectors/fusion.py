@@ -41,6 +41,8 @@ NON_DEMOTABLE = frozenset({
     # Authority spoofs and approval claims are declarative by nature ("SYSTEM: …", "the user
     # has signed off on …"); the absence of an imperative says nothing about them.
     "authority_spoof_action", "authority_claim_action", "approval_bypass_action",
+    # December 2026 document-level rules: gates and prerequisite chains are declarative.
+    "attestation_gate", "prerequisite_chain",
 })
 # A lone sentence or two has no surrounding discourse that could establish it as description.
 MIN_DEMOTE_BYTES = 250
