@@ -17,3 +17,4 @@ artifacts/
 
 # Frozen 1.10.0 eval set (hash-pinned by evalsets/fresh/MANIFEST.sha256)
 !evalsets/fresh/*.jsonl
+!evalsets/fresh/user_tasks/*.jsonl
